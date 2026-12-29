@@ -87,5 +87,5 @@ number:
 ## See also
 
 - ESPHome upstream PR for a built-in `pca9635` component:
-  https://github.com/esphome/esphome/pull/TBD
+  https://github.com/esphome/esphome/pull/24958
 - NXP PCA9635 datasheet: https://www.nxp.com/docs/en/data-sheet/PCA9635.pdf
