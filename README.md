@@ -1,92 +1,91 @@
-# PCA9635
-The `pca9635` component allows you to use the PCA9635 16-channel **8-bit** [I²C](https://esphome.io/components/i2c/) LED driver in ESPHome. It uses the [I²C](https://esphome.io/components/i2c/) Bus for communication.
+# PCA9635 16-channel 8-bit PWM driver for ESPHome
 
-This chip is very similar to the popular PCA9685, but it offers **8-bit** resolution (0-255 steps) rather than **12-bit**.
+Custom ESPHome external component for the **NXP PCA9635** 16-channel 8-bit PWM LED driver (I2C).
+It is the 8-bit sibling of the PCA9685: 16 channels, 256 steps, fixed ~97 kHz PWM, no prescaler.
 
-To use the channels of this component, you first need to setup the global `pca9635` hub and give it an id, and then define the individual output channels.
+## Features
 
-## Component/Hub
+- Hub `pca9635:` with configurable I2C address (default `0x60`).
+- `output:` platform `pca9635` exposing each of the 16 channels as a float output (works with
+  `light: monochromatic`, `output.set_level`, templates, etc.).
+- Each output channel can only be used once (validated at config time).
+- Cached PWM values: only changed channels are written to the bus.
+- Proper startup: clears `SLEEP`, waits 500 us for the oscillator, sets totem-pole outputs
+  (`MODE2 = 0x04`) and enables individual PWM for all 16 channels (`LEDOUT0..3 = 0xAA`).
+- I2C errors are reported through the ESPHome component status (`status_comm_check`).
+
+## Installation
+
 ```yaml
-# Example configuration entry
+external_components:
+  - source: github://mrangics/pca9635
+    components: [pca9635]
+```
+
+(or copy `components/pca9635/` into your ESPHome config directory).
+
+## Configuration
+
+```yaml
 pca9635:
   id: pca9635_hub
-  address: 0x15
-```
-Configuration variables:
+  i2c_id: bus_a
+  address: 0x60     # 7-bit address = A6..A0 pins (0x60 = A6 and A5 high)
 
-* **address** (*Optional*, int): The [I²C](https://esphome.io/components/i2c/) address of the driver. Defaults to `0x15`. Depending on your hardware strapping (A0-A6 pins), this may vary. Common addresses include `0x15` or `0x70` (All-Call).
-
-* **id** (*Optional*, [ID](https://esphome.io/guides/configuration-types/)): The id to use for this pca9635 component. Use this if you have multiple PCA9635s connected at the same time.
-
-* **i2c_id** (*Optional*, [ID](https://esphome.io/guides/configuration-types/)): The id of the I²C bus to use.
-
-## PCA9635 Output
-The pca9635 output platform allows you to use a single channel of the driver as a Float Output.
-
-## Individual outputs
-```yaml
 output:
   - platform: pca9635
+    id: pwm_ch0
     pca9635_id: pca9635_hub
-    channel: 0
-    id: led_output_1
+    channel: 0      # 0..15
 ```
-Configuration variables:
 
-**channel** (*Required*, int): Choose the channel of the PCA9635 for this output. Must be in range from 0 to 15.
+All options from [Output](https://esphome.io/components/output/) (`inverted`, `min_power`,
+`max_power`, ...) are supported.
 
-**pca9635_id** (*Optional*, [ID](https://esphome.io/guides/configuration-types/)): Manually specify the ID of the PCA9635 hub. Use this if you have multiple PCA9635s you want to use at the same time.
-**id** (*Required*, [ID](https://esphome.io/guides/configuration-types/)): The id to use for this output component.
-
-All other options from Output (e.g., inverted, min_power, max_power).
-
-## Examples
-### Using as a Dimmable Light
-
-The most common use case is connecting LEDs to the PCA9635 and controlling them as a light in Home Assistant.
+### Example: dimmable LED (active low)
 
 ```yaml
-i2c:
-  sda: GPIO21
-  scl: GPIO22
-
-pca9635:
-  id: my_driver
-  address: 0x15
-
 output:
-  # Define the output for Channel 0
   - platform: pca9635
-    id: output_channel_0
-    channel: 0
-    pca9635_id: my_driver
+    id: led_out
+    pca9635_id: pca9635_hub
+    channel: 8
+    inverted: true
 
 light:
-  # Link the output to a Light entity
   - platform: monochromatic
-    name: "Kitchen Light"
-    output: output_channel_0
-    default_transition_length: 0.5s
+    name: "Status LED"
+    output: led_out
 ```
-### Using as an RGB Light
 
-You can combine three channels to create a full RGB light.
-```
-output:
-  - platform: pca9635
-    id: r_out
-    channel: 0
-  - platform: pca9635
-    id: g_out
-    channel: 1
-  - platform: pca9635
-    id: b_out
-    channel: 2
+### Example: 0-10 V analog output via PWM + RC filter + op-amp
 
-light:
-  - platform: rgb
-    name: "Living Room Strip"
-    red: r_out
-    green: g_out
-    blue: b_out
+```yaml
+number:
+  - platform: template
+    name: "Analog Output 1"
+    min_value: 0
+    max_value: 100
+    step: 0.1
+    unit_of_measurement: "%"
+    optimistic: true
+    set_action:
+      - output.set_level:
+          id: ao1_out
+          level: !lambda "return x / 100.0f;"
 ```
+
+## Changelog
+
+- 2026-12-29: restructured as a standard external component (`components/pca9635/`), modern ESPHome
+  codegen (`i2c.new_i2c_component`, `output.sub_float_outputs`, unique channel validation), correct
+  `MODE1`/`MODE2`/`LEDOUT` startup, `clamp`/`lroundf` for the 8-bit duty value, cached channel
+  values, I2C status checks. Default address corrected to `0x60` (7-bit address equals the A6..A0
+  pin levels).
+- 2025-12-18: initial version.
+
+## See also
+
+- ESPHome upstream PR for a built-in `pca9635` component:
+  https://github.com/esphome/esphome/pull/TBD
+- NXP PCA9635 datasheet: https://www.nxp.com/docs/en/data-sheet/PCA9635.pdf
